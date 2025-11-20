@@ -1,0 +1,1760 @@
+<!--
+ * @Author: git config user.name
+ * @Date: 2025-11-20 09:10:51
+ * @LastEditors: git config user.name
+ * @LastEditTime: 2025-11-20 15:02:00
+ * @FilePath: /flowchart-frontend/test.html
+ * @Description: 
+ * 
+-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>业务流程高级视图 (国内稳定版)</title>
+
+
+  <!-- 1. Cytoscape 核心 -->
+  <script src="cytoscape.min.js"></script>
+
+  <!-- 2. Dagre 布局 (层级 - 也就是从上往下/从左往右) -->
+  <script src="dagre.min.js"></script>
+  <script src="cytoscape-dagre.js"></script>
+
+  <!-- 3. Klay 布局 (专业正交 - 推荐用于流程图) -->
+  <script src="klay.js"></script>
+  <script src="cytoscape-klay.js"></script>
+
+  <!-- 4. Cola 布局 (弹性物理 - 替换了报错的 fCoSE) -->
+  <!-- Cola 是最稳定的力导向布局，效果非常顺滑 -->
+  <script src="cola.min.js"></script>
+  <script src="cytoscape-cola.min.js"></script>
+
+  <style>
+    body,
+    html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #ffffff;
+      /* 纯白背景 */
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      overflow: hidden;
+      color: #333;
+    }
+
+    #cy {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 控制面板 */
+    .dashboard-panel {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 300px;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(5px);
+      border-right: 1px solid rgba(0, 0, 0, 0.1);
+      padding: 20px;
+      z-index: 1001;
+      transform: translateX(-100%);
+      transition: transform 0.3s ease;
+      overflow-y: auto;
+      box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
+    }
+    
+    .dashboard-panel.show {
+      transform: translateX(0);
+    }
+    
+    /* 控制台遮罩层 */
+    .dashboard-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.15);
+      backdrop-filter: blur(1px);
+      z-index: 1000;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+    
+    .dashboard-overlay.show {
+      opacity: 1;
+      visibility: visible;
+    }
+    
+    /* 控制台切换按钮 */
+    .toggle-console-btn {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      width: 40px;
+      height: 40px;
+      background: rgba(255, 255, 255, 0.9);
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+      z-index: 999;
+      transition: all 0.3s ease;
+      border: none;
+    }
+    
+    .toggle-console-btn:hover {
+      background: #1890ff;
+      transform: scale(1.05);
+    }
+    
+    .toggle-console-btn::before {
+      content: "☰";
+      color: #666;
+      font-size: 18px;
+      font-weight: bold;
+    }
+    
+    .toggle-console-btn:hover::before {
+      color: white;
+    }
+    
+
+
+    .panel-title {
+      margin: 0 0 15px 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: #333;
+      border-bottom: 1px solid #f0f0f0;
+      padding-bottom: 10px;
+    }
+
+    .section-label {
+      font-size: 12px;
+      color: #888;
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 15px;
+    }
+
+    .btn {
+      padding: 8px 0;
+      background: #fff;
+      border: 1px solid #d9d9d9;
+      color: #666;
+      cursor: pointer;
+      font-size: 13px;
+      border-radius: 4px;
+      transition: all 0.3s;
+    }
+
+    .btn:hover {
+      color: #1890ff;
+      border-color: #1890ff;
+      background-color: #e6f7ff;
+    }
+
+    .btn:active {
+      background-color: #bae7ff;
+    }
+
+    .btn.recommend {
+      border-color: #1890ff;
+      color: #1890ff;
+      background-color: #f0f9ff;
+      font-weight: bold;
+    }
+
+    .slider-container {
+      margin-top: 20px;
+      border-top: 1px dashed #f0f0f0;
+      padding-top: 15px;
+    }
+
+    input[type=range] {
+      width: 100%;
+      height: 4px;
+      background: #f0f0f0;
+      border-radius: 2px;
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px;
+      height: 16px;
+      background: #1890ff;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(24, 144, 255, 0.3);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="dashboard-overlay" id="dashboardOverlay" onclick="toggleConsole()"></div>
+  
+  <div class="dashboard-panel" id="dashboardPanel">
+    <div class="panel-title">智能排版控制台</div>
+
+    <span class="section-label">🔥 智能排版 (推荐)</span>
+    <div class="btn-group">
+      <button class="btn recommend" onclick="runKlayLayout(window.currentDirection || 'RIGHT'); setActiveButton(this)">Klay 专业版</button>
+      <button class="btn" onclick="runColaLayout(); setActiveButton(this)">Cola 弹性版</button>
+    </div>
+
+    <span class="section-label">常规排版</span>
+    <div class="btn-group">
+      <button class="btn" onclick="runDagreLayout('TB'); setActiveButton(this)">⬇ 垂直层级</button>
+      <button class="btn" onclick="runDagreLayout('LR'); setActiveButton(this)">➡ 水平层级</button>
+      <button class="btn" onclick="runGridLayout(); setActiveButton(this)">▦ 网格布局</button>
+      <button class="btn" onclick="runCircleLayout(); setActiveButton(this)">⭕ 圆形布局</button>
+      <button class="btn" onclick="runConcentricLayout(); setActiveButton(this)">◎ 同心圆布局</button>
+      <button class="btn" onclick="runRandomLayout(); setActiveButton(this)">🎲 随机布局</button>
+      <button class="btn" onclick="runBreadthFirstLayout(); setActiveButton(this)">🌲 广度优先布局</button>
+      <button class="btn" onclick="runTreeLayout(); setActiveButton(this)">🌳 树状布局</button>
+      <button class="btn" onclick="runStrengthBasedLayout('horizontal'); setActiveButton(this)">🔗 强连接水平主线</button>
+      <button class="btn" onclick="runStrengthBasedLayout('vertical'); setActiveButton(this)">🔗 强连接垂直主线</button>
+    </div>
+
+    <span class="section-label">视图操作</span>
+    <div class="btn-group">
+      <button class="btn" onclick="runPresetLayout(); setActiveButton(this)">↩ 原始位置</button>
+      <button class="btn" onclick="cy.fit(); setActiveButton(this)">🔍 适应屏幕</button>
+    </div>
+
+    <div class="slider-container">
+      <!-- <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:12px; color:#666;">
+        <span>显示密度</span>
+        <span id="rangeValue" style="color:#1890ff; font-weight:bold;">100%</span>
+      </div>
+      <input type="range" id="nodeRange" min="1" max="100" value="100"> -->
+    </div>
+  </div>
+  
+  <div class="toggle-console-btn" id="toggleConsoleBtn" onclick="toggleConsole()"></div>
+
+  <div id="cy"></div>
+
+  <script>
+    // 0. 数据源  
+    const rawData = [{
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#e2f2f8",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "部门领导",
+        "name": "部门领导\n\n1",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node20",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 3586,
+        "y": 346
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#e2f2f8",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "互联网暴露开通",
+        "name": "互联网暴露开通\n\n1",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node21",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 3846,
+        "y": 318
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#e1f1f8",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "CMDB资产数据确认及拓扑图绘制",
+        "name": "CMDB资产数据确认及拓扑图绘...\n\n3",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node22",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 3326,
+        "y": 256
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#e1f1f8",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "发起人领导审核",
+        "name": "发起人领导审核\n\n3",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node23",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 466,
+        "y": 281
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#e2f2f8",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "数据中心归口审批",
+        "name": "数据中心归口审批\n\n2",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node24",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 726,
+        "y": 306
+      }
+    }, {
+      "data": {
+        "shape": "ellipse",
+        "color": "#C1C9B0",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "|>",
+        "name": "",
+        "textcolor": "black",
+        "width": "25px",
+        "id": "node25",
+        "textwidth": "155px",
+        "height": "25px"
+      },
+      "position": {
+        "x": 13.5,
+        "y": 281
+      }
+    }, {
+      "data": {
+        "shape": "ellipse",
+        "color": "#C0A3A1",
+        "textsize": "14px",
+        "borderwidth": "3px",
+        "oriname": "[]",
+        "name": "",
+        "textcolor": "black",
+        "width": "25px",
+        "id": "node26",
+        "textwidth": "155px",
+        "height": "25px"
+      },
+      "position": {
+        "x": 4558.5,
+        "y": 267
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#92b3c1",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "资源配置交付",
+        "name": "资源配置交付\n\n222",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node10",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 2286,
+        "y": 234
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#aac6d1",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "堡垒机配置",
+        "name": "堡垒机配置\n\n156",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node11",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 2806,
+        "y": 234
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#5f8b9d",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "用户确认",
+        "name": "用户确认\n\n365",
+        "textcolor": "white",
+        "width": "160px",
+        "id": "node12",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 3066,
+        "y": 250
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#648fa1",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "安全审核",
+        "name": "安全审核\n\n351",
+        "textcolor": "white",
+        "width": "160px",
+        "id": "node13",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 3586,
+        "y": 197
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#bad3dd",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "资源管理员审批",
+        "name": "资源管理员审批\n\n111",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node14",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 466,
+        "y": 161
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#bdd5de",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "领导审批",
+        "name": "领导审批\n\n104",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node15",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 726,
+        "y": 136
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#cadfe7",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "资源开通",
+        "name": "资源开通\n\n68",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node16",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 2546,
+        "y": 234
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#c4dbe4",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "资源归档",
+        "name": "资源归档\n\n83",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node17",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 3326,
+        "y": 136
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#cfe3eb",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "资源管理方实施",
+        "name": "资源管理方实施\n\n55",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node18",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 986,
+        "y": 141
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#e2f2f8",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "处室领导",
+        "name": "处室领导\n\n2",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node19",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 3326,
+        "y": 376
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#5b889b",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "新建",
+        "name": "新建\n\n375",
+        "textcolor": "white",
+        "width": "160px",
+        "id": "node0",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 206,
+        "y": 281
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#7ba1b1",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "发起人领导审批",
+        "name": "发起人领导审批\n\n286",
+        "textcolor": "white",
+        "width": "160px",
+        "id": "node1",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 466,
+        "y": 401
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#5b889b",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "自动归档",
+        "name": "自动归档\n\n375",
+        "textcolor": "white",
+        "width": "160px",
+        "id": "node4",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 4366,
+        "y": 267
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#769dad",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "管理员审核",
+        "name": "管理员审核\n\n301",
+        "textcolor": "white",
+        "width": "160px",
+        "id": "node5",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 986,
+        "y": 341
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#dbedf3",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "省资源接口人审核",
+        "name": "省资源接口人审核\n\n20",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node2",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 726,
+        "y": 426
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#9dbcc9",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "需求拟稿",
+        "name": "需求拟稿\n\n192",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node3",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 4106,
+        "y": 328
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#cfe3eb",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "主机IP分配",
+        "name": "主机IP分配\n\n54",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node8",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 1766,
+        "y": 234
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#92b3c1",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "资源部署",
+        "name": "资源部署\n\n223",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node9",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 2026,
+        "y": 234
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#759cad",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "主机资源分拣",
+        "name": "主机资源分拣\n\n303",
+        "textcolor": "white",
+        "width": "160px",
+        "id": "node6",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 1246,
+        "y": 292
+      }
+    }, {
+      "data": {
+        "shape": "roundrectangle",
+        "color": "#cce0e9",
+        "textsize": "14px",
+        "borderwidth": "1px",
+        "oriname": "主机名分配",
+        "name": "主机名分配\n\n63",
+        "textcolor": "black",
+        "width": "160px",
+        "id": "node7",
+        "textwidth": "155px",
+        "height": "70px"
+      },
+      "position": {
+        "x": 1506,
+        "y": 285
+      }
+    }, {
+      "data": {
+        "strength": 13.368983957219251,
+        "color": "#6395aa",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge27",
+        "source": "node15",
+        "label": "51",
+        "point-weights": "0.5",
+        "target": "node18"
+      }
+    }, {
+      "data": {
+        "strength": 100,
+        "color": "#646464",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "dashed",
+        "id": "edge28",
+        "source": "node25",
+        "label": "375",
+        "point-weights": "0.5",
+        "target": "node0"
+      }
+    }, {
+      "data": {
+        "strength": 0,
+        "color": "#679cb2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge25",
+        "source": "node20",
+        "label": "1",
+        "point-weights": "0.5",
+        "target": "node21"
+      }
+    }, {
+      "data": {
+        "strength": 0.267379679144385,
+        "color": "#679cb2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge26",
+        "source": "node1",
+        "label": "2",
+        "point-weights": "0.5",
+        "target": "node24"
+      }
+    }, {
+      "data": {
+        "strength": 16.31016042780749,
+        "color": "#6294a8",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge29",
+        "source": "node10",
+        "label": "62",
+        "point-weights": "0.5",
+        "target": "node16"
+      }
+    }, {
+      "data": {
+        "strength": 29.144385026737968,
+        "color": "#5d8da1",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge30",
+        "source": "node3",
+        "label": "110",
+        "point-weights": "0.5",
+        "target": "node4"
+      }
+    }, {
+      "data": {
+        "strength": 40.64171122994652,
+        "color": "#5a879a",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge12",
+        "source": "node11",
+        "label": "153",
+        "point-weights": "0.5",
+        "target": "node12"
+      }
+    }, {
+      "data": {
+        "strength": 25.668449197860966,
+        "color": "#5f8fa3",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge13",
+        "source": "node14",
+        "label": "97",
+        "point-weights": "0.5",
+        "target": "node15"
+      }
+    }, {
+      "data": {
+        "strength": 12.834224598930483,
+        "color": "#6395aa",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge10",
+        "source": "node7",
+        "label": "49",
+        "point-weights": "0.5",
+        "target": "node8"
+      }
+    }, {
+      "data": {
+        "strength": 59.09090909090909,
+        "color": "#547e8f",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge11",
+        "source": "node9",
+        "label": "222",
+        "point-weights": "0.5",
+        "target": "node10"
+      }
+    }, {
+      "data": {
+        "strength": 10.427807486631016,
+        "color": "#6497ac",
+        "point-distances": "-8.27 -21.54 -34.81 -48.08 -61.35 -74.62",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge9",
+        "source": "node18",
+        "label": "40",
+        "point-weights": "0.14 0.29 0.43 0.57 0.71 0.86",
+        "target": "node11"
+      }
+    }, {
+      "data": {
+        "strength": 21.65775401069519,
+        "color": "#6091a5",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge7",
+        "source": "node17",
+        "label": "82",
+        "point-weights": "0.5",
+        "target": "node13"
+      }
+    }, {
+      "data": {
+        "strength": 0.267379679144385,
+        "color": "#679cb2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge8",
+        "source": "node24",
+        "label": "2",
+        "point-weights": "0.5",
+        "target": "node5"
+      }
+    }, {
+      "data": {
+        "strength": 0.53475935828877,
+        "color": "#679cb2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge5",
+        "source": "node22",
+        "label": "3",
+        "point-weights": "0.5",
+        "target": "node13"
+      }
+    }, {
+      "data": {
+        "strength": 0,
+        "color": "#679cb2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge6",
+        "source": "node19",
+        "label": "1",
+        "point-weights": "0.5",
+        "target": "node20"
+      }
+    }, {
+      "data": {
+        "strength": 5.080213903743315,
+        "color": "#6599af",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge3",
+        "source": "node1",
+        "label": "20",
+        "point-weights": "0.5",
+        "target": "node2"
+      }
+    }, {
+      "data": {
+        "strength": 12.299465240641712,
+        "color": "#6396ab",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge16",
+        "source": "node8",
+        "label": "47",
+        "point-weights": "0.5",
+        "target": "node9"
+      }
+    }, {
+      "data": {
+        "strength": 67.64705882352942,
+        "color": "#517a8a",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge4",
+        "source": "node5",
+        "label": "254",
+        "point-weights": "0.5",
+        "target": "node6"
+      }
+    }, {
+      "data": {
+        "strength": 0.267379679144385,
+        "color": "#679cb2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge17",
+        "source": "node12",
+        "label": "2",
+        "point-weights": "0.5",
+        "target": "node19"
+      }
+    }, {
+      "data": {
+        "strength": 26.47058823529412,
+        "color": "#5e8fa2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge1",
+        "source": "node0",
+        "label": "100",
+        "point-weights": "0.5",
+        "target": "node14"
+      }
+    }, {
+      "data": {
+        "strength": 21.390374331550802,
+        "color": "#6091a5",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge14",
+        "source": "node12",
+        "label": "81",
+        "point-weights": "0.5",
+        "target": "node17"
+      }
+    }, {
+      "data": {
+        "strength": 0.53475935828877,
+        "color": "#679cb2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge2",
+        "source": "node0",
+        "label": "3",
+        "point-weights": "0.5",
+        "target": "node23"
+      }
+    }, {
+      "data": {
+        "strength": 0.53475935828877,
+        "color": "#679cb2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge15",
+        "source": "node12",
+        "label": "3",
+        "point-weights": "0.5",
+        "target": "node22"
+      }
+    }, {
+      "data": {
+        "strength": 72.45989304812835,
+        "color": "#4f7787",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge0",
+        "source": "node0",
+        "label": "272",
+        "point-weights": "0.5",
+        "target": "node1"
+      }
+    }, {
+      "data": {
+        "strength": 17.914438502673796,
+        "color": "#6193a7",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge18",
+        "source": "node16",
+        "label": "68",
+        "point-weights": "0.5",
+        "target": "node11"
+      }
+    }, {
+      "data": {
+        "strength": 1.8716577540106951,
+        "color": "#669bb1",
+        "point-distances": "42.52 50.06 57.59 65.13 72.66 80.20 87.73 95.27 102.80 110.34 117.87 125.41",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge19",
+        "source": "node2",
+        "label": "8",
+        "point-weights": "0.08 0.15 0.23 0.31 0.38 0.46 0.54 0.61 0.69 0.77 0.85 0.92",
+        "target": "node3"
+      }
+    }, {
+      "data": {
+        "strength": 70.32085561497327,
+        "color": "#507889",
+        "point-distances": "-18.26 -41.50",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge20",
+        "source": "node13",
+        "label": "264",
+        "point-weights": "0.33 0.66",
+        "target": "node4"
+      }
+    }, {
+      "data": {
+        "strength": 100,
+        "color": "#646464",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "dashed",
+        "id": "edge23",
+        "source": "node4",
+        "label": "375",
+        "point-weights": "0.5",
+        "target": "node26"
+      }
+    }, {
+      "data": {
+        "strength": 0,
+        "color": "#679cb2",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge24",
+        "source": "node21",
+        "label": "1",
+        "point-weights": "0.5",
+        "target": "node3"
+      }
+    }, {
+      "data": {
+        "strength": 0.53475935828877,
+        "color": "#679cb2",
+        "point-distances": "-63.66 -32.33",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge21",
+        "source": "node23",
+        "label": "3",
+        "point-weights": "0.33 0.67",
+        "target": "node6"
+      }
+    }, {
+      "data": {
+        "strength": 15.775401069518717,
+        "color": "#6294a9",
+        "point-distances": "0",
+        "edge-style": "unbundled-bezier",
+        "style": "solid",
+        "id": "edge22",
+        "source": "node6",
+        "label": "60",
+        "point-weights": "0.5",
+        "target": "node7"
+      }
+    }]
+    // 数据清洗  
+    function processData (data)
+    {
+      return data.map(item =>
+      {
+        const d = item.data;
+        // 转换数字  
+        ['width', 'height', 'borderwidth', 'textwidth'].forEach(k =>
+        {
+          if (d[k] && typeof d[k] === 'string') d[k] = parseFloat(d[k])
+        })
+        // 修正形状  
+        if (d.shape === 'roundrectangle') d.shape = 'round-rectangle'
+        // 连线参数  
+        if (d.cyedgecontroleditingWeights) d.weight = parseFloat(d.cyedgecontroleditingWeights[0])
+        if (d.cyedgecontroleditingDistances) d.distance = parseFloat(d.cyedgecontroleditingDistances[0])
+        return item
+      })
+    }
+
+    const cleanElements = processData(rawData)
+
+    // 初始化当前方向，默认为RIGHT
+    window.currentDirection = 'RIGHT'
+
+    // 初始化 Cytoscape  
+    const cy = cytoscape({
+      container: document.getElementById('cy'),
+      elements: cleanElements,
+      layout: { name: 'preset', padding: 50 },
+
+      style: [
+        // --- 节点样式 ---  
+        {
+          selector: 'node',
+          style: {
+            'shape': 'data(shape)',
+            'width': 'data(width)',
+            'height': 'data(height)',
+            'background-color': 'data(color)', // 尊重原始颜色  
+
+            // 增加阴影和边框增强立体感  
+            'border-width': 1,
+            'border-color': '#555',
+            'border-opacity': 0.3,
+            'shadow-blur': 8,
+            'shadow-color': 'rgba(0,0,0,0.15)',
+            'shadow-offset-y': 2,
+            'shadow-opacity': 1,
+
+            // 文本  
+            'label': 'data(name)',
+            'color': 'data(textcolor)',
+            'font-size': '12px',
+            'font-weight': '600',
+            'text-wrap': 'wrap',
+            'text-max-width': 'data(textwidth)',
+            'text-valign': 'center',
+            'text-halign': 'center'
+          }
+        },
+        { selector: 'node[width < 40]', style: { 'label': '' } },
+
+        // --- 连线样式 ---  
+        {
+          selector: 'edge',
+          style: {
+            // 粗细映射 (1px - 5px)  
+            'width': 'mapData(strength, 0, 100, 1, 5)',
+            'line-color': '#9aa5b1', // 统一使用中性灰  
+
+            'curve-style': 'bezier', // 默认平滑曲线  
+
+            'target-arrow-shape': 'triangle',
+            'target-arrow-color': '#9aa5b1',
+            'line-style': ele => ele.data('style') === 'dashed' ? 'dashed' : 'solid',
+
+            // 标签  
+            'label': 'data(label)',
+            'font-size': '11px',
+            'color': '#555',
+            'text-background-color': '#fff',
+            'text-background-opacity': 0.9,
+            'text-background-padding': '2px',
+            'text-rotation': 'autorotate'
+          }
+        },
+        // 选中高亮  
+        {
+          selector: ':selected',
+          style: {
+            'border-width': 2, 'border-color': '#1890ff',
+            'line-color': '#1890ff', 'target-arrow-color': '#1890ff',
+            'z-index': 999
+          }
+        },
+        { selector: '.hidden', style: { 'display': 'none' } }
+      ],
+      minZoom: 0.2, maxZoom: 3, wheelSensitivity: 0.3
+    })
+
+    // --- 排版算法 ---  
+
+    // 1. Klay 布局 (推荐：正交专业)  
+    function runKlayLayout (direction = 'RIGHT')
+    {
+      if (!cy.extension('layout', 'klay')) { alert('资源加载中，请稍候...'); return }
+
+      // Klay 适合用折线或平滑曲线  
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+      cy.layout({
+        name: 'klay',
+        padding: 150,
+        animate: true,
+        animationDuration: 500,
+        klay: {
+          spacing: 120, // 节点间距  
+          direction: direction, // 流向控制  
+          edgeRouting: 'ORTHOGONAL'
+        }
+      }).run()
+    }
+
+    // 2. Cola 布局 (替换了报错的 fCoSE)  
+    function runColaLayout ()
+    {
+      if (!cy.extension('layout', 'cola')) { alert('资源加载中，请稍候...'); return }
+
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+      cy.layout({
+        name: 'cola',
+        animate: true,
+        refresh: 1, // 刷新频率  
+        maxSimulationTime: 3000, // 最大模拟时间  
+        nodeSpacing: 80, // 节点间最小距离  
+        edgeLength: 150, // 理想边长  
+        padding: 50,
+        randomize: false, // 基于当前位置开始  
+        fit: true
+      }).run()
+    }
+
+    // 3. Dagre 布局 (层级)  
+    function runDagreLayout (rankDir)
+    {
+      // 保存当前方向，供Klay布局使用
+      window.currentDirection = rankDir === 'TB' ? 'DOWN' : 'RIGHT'
+
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+      cy.layout({
+        name: 'dagre',
+        rankDir: rankDir,
+        padding: 50,
+        nodeSep: 80,
+        rankSep: 100,
+        animate: true,
+        animationDuration: 600
+      }).run()
+    }
+
+    // 4. Preset 布局 (还原)  
+    function runPresetLayout ()
+    {
+      // 还原自定义的弯曲度  
+      cy.style().selector('edge').style({
+        'curve-style': 'unbundled-bezier',
+        'control-point-distances': 'data(distance)',
+        'control-point-weights': 'data(weight)'
+      }).update()
+
+      cy.layout({ name: 'preset', padding: 50, animate: true }).run()
+    }
+
+    // 5. 网格布局
+    function runGridLayout ()
+    {
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+      cy.layout({
+        name: 'grid',
+        padding: 50,
+        animate: true,
+        animationDuration: 500,
+        rows: Math.ceil(Math.sqrt(cy.nodes().length)),
+        cols: Math.ceil(Math.sqrt(cy.nodes().length))
+      }).run()
+    }
+
+    // 6. 圆形布局
+    function runCircleLayout ()
+    {
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+      cy.layout({
+        name: 'circle',
+        padding: 50,
+        animate: true,
+        animationDuration: 500,
+        radius: 300,
+        startAngle: 0,
+        sweep: undefined,
+        clockwise: true
+      }).run()
+    }
+
+    // 7. 同心圆布局
+    function runConcentricLayout ()
+    {
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+      cy.layout({
+        name: 'concentric',
+        padding: 50,
+        animate: true,
+        animationDuration: 500,
+        concentric: function (node)
+        {
+          return node.degree()
+        },
+        levelWidth: function (nodes)
+        {
+          return 2
+        },
+        minNodeSpacing: 50,
+        clockwise: true
+      }).run()
+    }
+
+    // 8. 随机布局
+    function runRandomLayout ()
+    {
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+      cy.layout({
+        name: 'random',
+        padding: 50,
+        animate: true,
+        animationDuration: 500
+      }).run()
+    }
+
+    // 9. 广度优先布局
+    function runBreadthFirstLayout ()
+    {
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+      cy.layout({
+        name: 'breadthfirst',
+        padding: 50,
+        animate: true,
+        animationDuration: 500,
+        directed: true,
+        roots: cy.filter('node[id="node9"]'), // 从起始节点开始
+        maximalAdjustments: 5
+      }).run()
+    }
+
+    // 10. 树状布局
+    function runTreeLayout ()
+    {
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+      cy.layout({
+        name: 'breadthfirst',
+        padding: 50,
+        animate: true,
+        animationDuration: 500,
+        directed: true,
+        roots: cy.filter('node[id="node9"]'), // 从起始节点开始
+        circle: true, // 圆形排列
+        spacingFactor: 1.5, // 节点间距因子
+        maximalAdjustments: 10
+      }).run()
+    }
+
+    // 11. 基于边强度的自定义布局
+    function runStrengthBasedLayout (direction = 'horizontal')
+    {
+      // 获取所有边并按强度排序
+      const edges = cy.edges().sort((a, b) => b.data('strength') - a.data('strength'))
+
+      // 如果没有边，直接返回
+      if (edges.length === 0) {
+        alert('没有找到任何边')
+        return
+      }
+
+      // 确定起始节点和结束节点（根据用户指定的oriname）
+      let startNode = null
+      let endNode = null
+
+      cy.nodes().forEach(node =>
+      {
+        if (node.data('oriname') === '|>') {
+          startNode = node
+        } else if (node.data('oriname') === '[]') {
+          endNode = node
+        }
+      })
+
+      // 如果没有找到指定的起始/结束节点，则使用默认节点
+      const nodes = cy.nodes()
+      const actualStartNode = startNode || (nodes.length > 0 ? nodes[0] : null)
+      const actualEndNode = endNode || (nodes.length > 1 ? nodes[nodes.length - 1] : null)
+
+      // 如果没有节点，直接返回
+      if (!actualStartNode) {
+        alert('没有找到任何节点')
+        return
+      }
+
+      // 构建一个图表示例用于查找路径
+      const graph = {}
+      cy.edges().forEach(edge =>
+      {
+        const source = edge.data('source')
+        const target = edge.data('target')
+        const strength = parseFloat(edge.data('strength')) || 0
+
+        if (!graph[source]) graph[source] = []
+        if (!graph[target]) graph[target] = []
+
+        graph[source].push({ node: target, strength: strength, edge: edge })
+        graph[target].push({ node: source, strength: strength, edge: edge })
+      })
+
+      // 使用A*算法的变体寻找最强路径
+      function findStrongestPathAStar (startId, endId)
+      {
+        // 优先队列，存储待访问的节点
+        const openSet = [{ nodeId: startId, strength: 0, path: [startId] }]
+        // 已访问的节点
+        const closedSet = new Set()
+
+        while (openSet.length > 0) {
+          // 按强度降序排序，选择最强的路径
+          openSet.sort((a, b) => b.strength - a.strength)
+          const current = openSet.shift()
+
+          // 如果到达终点，返回路径
+          if (current.nodeId === endId) {
+            return current.path
+          }
+
+          // 标记为已访问
+          closedSet.add(current.nodeId)
+
+          // 检查邻居节点
+          const neighbors = graph[current.nodeId] || []
+          for (const neighbor of neighbors) {
+            // 如果已访问过，跳过
+            if (closedSet.has(neighbor.node)) {
+              continue
+            }
+
+            // 检查是否已经在待访问列表中
+            const existingIndex = openSet.findIndex(item => item.nodeId === neighbor.node)
+
+            // 计算新的路径强度
+            const newPathStrength = current.strength + neighbor.strength
+
+            if (existingIndex === -1) {
+              // 如果不在待访问列表中，添加新项
+              const newPath = [...current.path, neighbor.node]
+              openSet.push({
+                nodeId: neighbor.node,
+                strength: newPathStrength,
+                path: newPath
+              })
+            } else if (newPathStrength > openSet[existingIndex].strength) {
+              // 如果新路径更强，更新现有项
+              openSet[existingIndex].strength = newPathStrength
+              openSet[existingIndex].path = [...current.path, neighbor.node]
+            }
+          }
+        }
+
+        // 如果没有找到路径，返回空数组
+        return []
+      }
+
+      // 寻找从起始节点到结束节点的最强路径
+      let pathNodeIds = []
+      if (actualEndNode) {
+        pathNodeIds = findStrongestPathAStar(actualStartNode.id(), actualEndNode.id())
+      }
+
+      // 如果没有找到路径，尝试使用贪婪算法
+      if (pathNodeIds.length < 2 && actualEndNode) {
+        // 使用改进的贪婪算法寻找最强路径
+        function findGreedyPath (startId, endId)
+        {
+          const path = [startId]
+          const visited = new Set([startId])
+          let currentId = startId
+
+          // 贪婪地寻找下一个最强连接的节点，直到到达终点
+          while (currentId !== endId) {
+            const neighbors = graph[currentId] || []
+            let strongestNeighbor = null
+            let maxStrength = -1
+
+            // 寻找最强的未访问邻居
+            for (const neighbor of neighbors) {
+              if (!visited.has(neighbor.node) && neighbor.strength > maxStrength) {
+                maxStrength = neighbor.strength
+                strongestNeighbor = neighbor
+              }
+            }
+
+            // 如果找到了邻居，就添加到路径中
+            if (strongestNeighbor) {
+              path.push(strongestNeighbor.node)
+              visited.add(strongestNeighbor.node)
+              currentId = strongestNeighbor.node
+            } else {
+              // 如果没有未访问的邻居，就跳出循环
+              break
+            }
+          }
+
+          return path
+        }
+
+        pathNodeIds = findGreedyPath(actualStartNode.id(), actualEndNode.id())
+      }
+
+      // 如果仍然没有有效的路径，使用简单的强度排序方法
+      if (pathNodeIds.length < 2) {
+        // 按照连接的边的平均强度对节点排序
+        const nodeStrengths = {}
+        cy.edges().forEach(edge =>
+        {
+          const source = edge.data('source')
+          const target = edge.data('target')
+          const strength = parseFloat(edge.data('strength')) || 0
+
+          if (!nodeStrengths[source]) nodeStrengths[source] = []
+          if (!nodeStrengths[target]) nodeStrengths[target] = []
+
+          nodeStrengths[source].push(strength)
+          nodeStrengths[target].push(strength)
+        })
+
+        // 计算每个节点的平均强度
+        const nodeAvgStrengths = {}
+        Object.keys(nodeStrengths).forEach(nodeId =>
+        {
+          const strengths = nodeStrengths[nodeId]
+          const avgStrength = strengths.reduce((sum, s) => sum + s, 0) / strengths.length
+          nodeAvgStrengths[nodeId] = avgStrength
+        })
+
+        // 按强度排序节点
+        const sortedNodes = Object.keys(nodeAvgStrengths).sort(
+          (a, b) => nodeAvgStrengths[b] - nodeAvgStrengths[a]
+        )
+
+        // 取前几个节点作为主路径
+        const topNodeIds = sortedNodes.slice(0, Math.min(10, sortedNodes.length))
+
+        // 确保包含起始节点（如果存在）
+        if (actualStartNode && !topNodeIds.includes(actualStartNode.id())) {
+          topNodeIds.unshift(actualStartNode.id())
+        }
+        // 确保包含结束节点（如果存在）
+        if (actualEndNode && !topNodeIds.includes(actualEndNode.id())) {
+          topNodeIds.push(actualEndNode.id())
+        }
+
+        pathNodeIds = [...topNodeIds]
+      }
+
+      // 确保路径包含起始节点（如果存在）
+      if (actualStartNode && !pathNodeIds.includes(actualStartNode.id())) {
+        pathNodeIds.unshift(actualStartNode.id())
+      }
+      // 确保路径包含结束节点（如果存在）
+      if (actualEndNode && !pathNodeIds.includes(actualEndNode.id())) {
+        pathNodeIds.push(actualEndNode.id())
+      }
+
+      // 获取路径上的节点对象
+      const mainPathNodes = pathNodeIds.map(id => cy.getElementById(id)).filter(node => node.length > 0)
+
+      // 计算节点尺寸（用于避免重叠）
+      function getNodeDimensions (node)
+      {
+        const width = parseFloat(node.data('width')) || 160
+        const height = parseFloat(node.data('height')) || 70
+        // 提取数字部分
+        const widthNum = parseFloat(width) || 160
+        const heightNum = parseFloat(height) || 70
+        return { width: widthNum, height: heightNum }
+      }
+
+      // 计算主线上的节点位置（避免重叠）
+      const startX = 200
+      const startY = 200
+      const nodeSpacing = 200 // 增加间距以避免重叠
+
+      // 定位主线上的节点
+      mainPathNodes.forEach((node, index) =>
+      {
+        const dimensions = getNodeDimensions(node)
+        if (direction === 'horizontal') {
+          node.position({
+            x: startX + (index * nodeSpacing),
+            y: startY
+          })
+        } else {
+          node.position({
+            x: startX,
+            y: startY + (index * nodeSpacing)
+          })
+        }
+      })
+
+      // 收集已定位的节点
+      const positionedNodes = new Set(mainPathNodes.map(node => node.id()))
+
+      // 对剩余节点进行网格布局在主线周围（避免重叠）
+      const remainingNodes = cy.nodes().filter(node => !positionedNodes.has(node.id()))
+
+      // 将剩余节点放置在主线周围的网格中（考虑节点尺寸避免重叠）
+      let gridX = direction === 'horizontal' ?
+        startX : startX + 300
+      let gridY = direction === 'horizontal' ?
+        startY + 300 : startY
+
+      // 计算网格间距（基于最大节点尺寸）
+      let maxNodeWidth = 160
+      let maxNodeHeight = 70
+      remainingNodes.forEach(node =>
+      {
+        const dimensions = getNodeDimensions(node)
+        maxNodeWidth = Math.max(maxNodeWidth, dimensions.width)
+        maxNodeHeight = Math.max(maxNodeHeight, dimensions.height)
+      })
+
+      const gridSpacingX = maxNodeWidth + 30 // 添加间距避免重叠
+      const gridSpacingY = maxNodeHeight + 30
+
+      let col = 0
+      let row = 0
+
+      remainingNodes.forEach((node, i) =>
+      {
+        const dimensions = getNodeDimensions(node)
+        node.position({
+          x: gridX + (col * gridSpacingX),
+          y: gridY + (row * gridSpacingY)
+        })
+
+        col++
+        // 每行放置6个节点后换行
+        if (col > 5) {
+          col = 0
+          row++
+        }
+      })
+
+      // 更新样式
+      cy.style().selector('edge').style('curve-style', 'bezier').update()
+    }
+
+
+
+        // --- 过滤逻辑 ---  
+    cy.nodes().forEach(n => n.data('score', n.degree()))
+    const maxScore = Math.max(...cy.nodes().map(n => n.data('score'))) || 1
+    const protectedIds = ['node9', 'node10']
+
+    document.getElementById('nodeRange').addEventListener('input', function ()
+    {
+      const percent = parseInt(this.value)
+      document.getElementById('rangeValue').innerText = percent + '%'
+      cy.batch(() =>
+      {
+        cy.nodes().forEach(node =>
+        {
+          if (protectedIds.includes(node.id())) { node.removeClass('hidden'); return }
+          const threshold = (100 - percent) / 100 * maxScore
+          node.data('score') >= threshold ? node.removeClass('hidden') : node.addClass('hidden')
+        })
+      })
+    })
+
+    // 控制台切换函数
+  function toggleConsole() {
+    const panel = document.getElementById('dashboardPanel');
+    const overlay = document.getElementById('dashboardOverlay');
+    
+    // 切换控制台显示状态
+    panel.classList.toggle('show');
+    overlay.classList.toggle('show');
+  }
+
+  // 按钮状态管理函数
+  function setActiveButton(clickedBtn) {
+    // 移除所有按钮的推荐样式
+    document.querySelectorAll('.btn').forEach(btn => {
+      btn.classList.remove('recommend');
+    });
+    // 为被点击的按钮添加推荐样式
+    clickedBtn.classList.add('recommend');
+  }
+
+    cy.ready(() =>
+    {
+      cy.fit()
+      runPresetLayout()
+    });  
+  </script>
+</body>
+
+</html>
